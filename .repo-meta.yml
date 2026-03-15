@@ -1,0 +1,16 @@
+name: Sp3ctrAppPy
+description: Des
+dev_path: apps
+status: archive
+role: project
+tags:
+  - apps
+language: Py
+setup:
+  - Rscript app.R
+env: .env
+services: []
+depends_on: []
+workspace: []
+update_strategy: []
+priority: []

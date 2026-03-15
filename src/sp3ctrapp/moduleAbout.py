@@ -1,0 +1,141 @@
+# src/sp3ctrapp/about.py
+
+from shiny import module, render, ui, reactive
+import emoji
+from sp3ctrapp.utils import filter_and_sort_versions, datasets
+from sp3ctrapp.getduck import duckdb_table
+from sp3ctrapp.tables import table_pointer, table_overview
+
+from sp3ctrapp.utils import shared_first_choice, shared_second_choice
+
+
+@module.ui
+def about_ui():
+    return ui.navset_card_underline(
+        ui.nav_panel(
+            ui.h4(f"{emoji.emojize(':water_pistol:')} About the app", class_="m-0"),
+            ui.row(
+                ui.column(
+                    6,
+                    ui.div(
+                        ui.p(
+                            "Sp3ctr silently infiltrates the OddJob repository, extracts validation results "
+                            "and decods them into sleek visual intel. Validation results and pointer data create "
+                            "a rich meta data for a complete audit trail."
+                        ),
+                        ui.p(
+                            "The table on the right side shows the most recent validation runs. Pick a table name (and version) and Sp3ctrApp visualizes key insights."
+                        ),
+                        ui.p("This app includes:"),
+                        ui.tags.ul(
+                            ui.tags.li(
+                                ui.strong("Overview:"),
+                                " Get a quick summary of your dataset’s structure.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Pipe:"),
+                                " Visualizes each step of the validation pipeline.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Validation:"),
+                                " Inspect the validation report.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Variables:"),
+                                " Lists all variables (columns) present across versions.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Classes:"),
+                                " Highlights the distribution of classes (levels) across dataset versions.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Labels:"),
+                                " Shows categories included in the dataset.",
+                            ),
+                            ui.tags.li(
+                                ui.strong("Diff:"),
+                                " Fetch the last change of the pipeline using Git diff.",
+                            ),
+                        ),
+                    ),
+                ),
+                ui.column(
+                    6,
+                    ui.row(
+                        ui.column(
+                            6,
+                            ui.input_select(
+                                "first_choice",
+                                "Data:",
+                                choices=datasets(),
+                                selected=datasets()[0] if datasets() else None,
+                            ),
+                        ),
+                        ui.column(
+                            6,
+                            ui.output_ui("dependent_select"),
+                        ),
+                    ),
+                    ui.br(),
+                    # ui.hr(),
+                    ui.output_ui("table_html"),
+                    ui.p(
+                        "Monitoring data made simple with Spectre.",
+                        class_="text-muted small",
+                    ),
+                ),
+            ),
+        )
+    )
+
+
+@module.server
+def about_server(input, output, session):
+
+    @output
+    @render.ui
+    def dependent_select():
+        choice = input.first_choice()
+        if not choice:
+            return ui.TagList()  # Return nothing if no choice
+
+        filtered_df = filter_and_sort_versions(choice)
+        versions = filtered_df["version"].astype(str).tolist()
+
+        if not versions:
+            return ui.TagList(ui.h5("No versions available"))
+
+        return ui.input_select(
+            "second_choice", "Pick a version (optional):", choices=versions
+        )
+
+    @output()
+    @render.ui
+    def table_html2():
+        choice = input.first_choice()
+        version = input.second_choice()
+
+        if not choice:
+            return ui.div("Please select a dataset first.")
+        if not version:
+            return ui.div("Please select a version first.")
+
+        return table_pointer(choice, version)
+
+    @output()
+    @render.ui
+    def table_html():
+        df = duckdb_table(table="pointers")
+        return table_overview(df)
+
+    @reactive.Effect
+    def _():
+        choice = input.first_choice()
+        if choice is not None:
+            shared_first_choice.set(choice)
+
+    @reactive.Effect
+    def _():
+        version = input.second_choice()
+        if version is not None:
+            shared_second_choice.set(version)
